@@ -50,9 +50,14 @@ button:disabled {
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background: url("/images/clube-aguia-background.jfif") center 40% / cover
-    no-repeat;
-  filter: brightness(0.12) grayscale(0.5);
+  background-image:
+    linear-gradient(rgba(0, 0, 0, 0.96), rgba(0, 0, 0, 0.96)),
+    url("/images/clube-aguia-background.jfif");
+  background-position:
+    center,
+    center 40%;
+  background-size: cover, cover;
+  background-repeat: no-repeat, no-repeat;
 }
 .landing-content {
   position: relative;
