@@ -42,17 +42,21 @@ button:disabled {
   text-align: center;
   position: relative;
   isolation: isolate;
-  background: #020503 url("/images/clube-aguia-background.jfif") center 40% /
-    cover fixed no-repeat;
+  background: #020503;
 }
-.landing:before {
+.landing::before {
   content: "";
-  position: absolute;
+  position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.88);
-  z-index: -1;
+  z-index: 0;
+  pointer-events: none;
+  background: url("/images/clube-aguia-background.jfif") center 40% / cover
+    no-repeat;
+  filter: brightness(0.12) grayscale(0.5);
 }
 .landing-content {
+  position: relative;
+  z-index: 1;
   max-width: 650px;
 }
 .crest {
@@ -417,7 +421,7 @@ dialog::backdrop {
     align-items: flex-start;
     flex-direction: column;
   }
-  .landing {
-    background-attachment: scroll;
+  .landing::before {
+    position: absolute;
   }
 }
