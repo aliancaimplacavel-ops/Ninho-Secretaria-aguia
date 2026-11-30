@@ -1,0 +1,21 @@
+{
+  "name": "ninho-secretaria-aguia",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "packageManager": "pnpm@10.18.0",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 3000",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 3000",
+    "format": "prettier --write \"src/**/*.{js,css}\" index.html vite.config.js package.json vercel.json supabase/functions/manage-users/index.ts",
+    "check": "prettier --check \"src/**/*.{js,css}\" index.html vite.config.js package.json vercel.json supabase/functions/manage-users/index.ts"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.57.0"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.1",
+    "vite": "^6.4.1"
+  }
+}
