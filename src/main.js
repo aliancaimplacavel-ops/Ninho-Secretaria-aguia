@@ -15,7 +15,14 @@ let session = null,
   tab = "documents",
   query = "",
   settings = { whatsapp: "", facebook: "" },
-  cache = {};
+  cache = {
+    categories: [],
+    documents: [],
+    schedules: [],
+    notifications: [],
+    history: [],
+    profiles: [],
+  };
 const menu = [
   ["documents", "Documentos"],
   ["archive", "Arquivo Morto"],
@@ -238,7 +245,13 @@ function renderTab() {
       `<form id="settings-form" class="panel form"><div class="field"><label>Número de WhatsApp com DDI (apenas números)</label><input name="whatsapp" value="${esc(settings.whatsapp)}" placeholder="2449…"></div><div class="field"><label>Link do Facebook</label><input name="facebook" type="url" value="${esc(settings.facebook)}" placeholder="https://facebook.com/…"></div><button class="btn primary">Salvar contatos</button></form>`;
     document
       .querySelector("#settings-form")
-      .addEventListener("submit", saveSettings);
+      .addEventListener("submit", async (e) => {
+        try {
+          await saveSettings(e);
+        } catch (err) {
+          fail(err);
+        }
+      });
   }
 }
 function renderDocList(items, sort = "newest", archived = false) {
@@ -540,6 +553,7 @@ async function act(action, id) {
             .map((x) => [x, true]),
         );
         const role = prompt("Papel desta conta: admin ou normal", profile.role);
+        if (role === null) break;
         if (!["admin", "normal"].includes(role))
           throw new Error("Papel inválido.");
         await callAdminFunction({

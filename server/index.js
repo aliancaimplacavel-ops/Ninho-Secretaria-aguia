@@ -274,7 +274,10 @@ app.get("/api/auth/callback", async (req, res, next) => {
     setSessionCookie(res, identity);
     res.redirect(302, "/");
   } catch (error) {
-    next(error);
+    console.error("OAuth callback failed:", error);
+    clearOAuthStateCookie(res);
+    if (!res.headersSent) return res.redirect(302, "/?login=failed");
+    return;
   }
 });
 
