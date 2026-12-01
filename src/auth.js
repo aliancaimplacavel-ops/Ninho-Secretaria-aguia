@@ -1,45 +1,32 @@
-import { requireSupabase } from "./lib/supabase.js";
-
-export async function signIn(email, password) {
-  const client = requireSupabase();
-  const { data, error } = await client.auth.signInWithPassword({
-    email,
-    password,
+async function request(path, options = {}) {
+  const response = await fetch(path, {
+    credentials: "same-origin",
+    ...options,
+    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
   });
-  if (error) throw error;
-  const { data: profile, error: profileError } = await client
-    .from("profiles")
-    .select("id, full_name, role, permissions")
-    .eq("id", data.user.id)
-    .single();
-  if (profileError) {
-    await client.auth.signOut();
-    throw new Error(
-      "Conta sem perfil ativo. Fale com o Administrador Principal.",
-    );
-  }
-  return { user: data.user, profile };
+  if (response.status === 204) return null;
+  const payload = await response.json().catch(() => null);
+  if (!response.ok)
+    throw new Error(payload?.error || "Não foi possível concluir a operação.");
+  return payload;
+}
+
+export async function startLogin() {
+  const payload = await request("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ origin: window.location.origin }),
+  });
+  if (!payload?.authorizationUrl)
+    throw new Error("Não foi possível iniciar o acesso.");
+  window.location.assign(payload.authorizationUrl);
 }
 
 export async function getCurrentProfile() {
-  const client = requireSupabase();
-  const {
-    data: { user },
-  } = await client.auth.getUser();
-  if (!user) return null;
-  const { data, error } = await client
-    .from("profiles")
-    .select("id, full_name, role, permissions")
-    .eq("id", user.id)
-    .single();
-  if (error) throw error;
-  return { user, profile: data };
+  return request("/api/auth/session");
 }
 
 export async function signOut() {
-  const client = requireSupabase();
-  const { error } = await client.auth.signOut();
-  if (error) throw error;
+  await request("/api/auth/logout", { method: "POST", body: "{}" });
 }
 
 export function can(profile, permission) {

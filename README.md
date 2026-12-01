@@ -1,48 +1,25 @@
 # Ninho: Secretaria Águia
 
-Portal da secretaria do Clube de Desbravadores Águia, com interface em módulos (Vite/JavaScript) e Supabase Auth/Postgres. A hospedagem do frontend é estática; o Vercel não recebe nem precisa de uma chave de serviço do Supabase.
+Portal da Secretaria do Clube de Desbravadores Águia. A interface usa Vite e JavaScript; o servidor Node atende as rotas da aplicação e o banco MySQL gerenciado guarda os dados. As operações de dados e autenticação são atendidas pelo próprio backend; o navegador não depende de um serviço de banco externo.
 
-## Pré-requisitos
+## Execução e configuração
 
-Crie projetos nas contas do Supabase, GitHub e Vercel. O arquivo da imagem está em `public/images/clube-aguia-background.jfif`; ela é servida pelo próprio site. Nunca publique `.env` ou a chave `service_role`/secret no GitHub. O `.env.example` contém apenas nomes de variáveis.
+O ambiente de hospedagem injeta as credenciais privadas do runtime. `DATABASE_URL`, a chave de assinatura da sessão e os valores do provedor de identidade devem ser lidos apenas pelo processo Node; nunca crie variáveis `VITE_` com credenciais privadas nem comite `.env`. O `.env.example` documenta somente a configuração opcional do primeiro Administrador Principal.
 
-## Configurar o Supabase
+Para desenvolvimento com o ambiente do projeto, use `pnpm install --frozen-lockfile` e `pnpm dev`. O script sobe o backend local na porta 3001, o Vite na porta 3000 e encaminha `/api` ao servidor. `pnpm db:migrate` aplica as migrações versionadas ao banco configurado. O servidor também garante que as migrações pendentes sejam aplicadas ao iniciar.
 
-1. Crie um projeto Postgres e aplique todo o SQL de `supabase/migrations/20261130000000_ninho.sql` no SQL Editor. O SQL ativa RLS e concede apenas as operações cobertas por políticas explícitas. Não substitua as políticas por acesso público total.
-2. Em Authentication, habilite login por e-mail/senha, desabilite cadastro público e configure o URL Site/Redirect para a origem Vercel. A função de convite usa e-mail; configure um SMTP confiável para as mensagens de convite.
-3. Crie a conta do primeiro responsável em Authentication → Users e confirme o e-mail. No SQL Editor, promova essa conta usando o e-mail exato:
+Configure no ambiente do servidor `NINHO_PRINCIPAL_EMAIL` com o e-mail da conta que será usada no primeiro acesso administrativo. A correspondência é feita com o e-mail devolvido pelo login; apenas o primeiro perfil ativo correspondente será promovido. Sem essa configuração, novos perfis entram como utilizadores normais e nenhum visitante pode reivindicar o papel principal.
 
-```sql
-update public.profiles p
-set role = 'principal',
-    full_name = 'NOME DO ADMINISTRADOR PRINCIPAL',
-    permissions = '{"addCategory":true,"addDoc":true,"editDoc":true,"deleteDoc":true,"downloadDoc":true,"useTemplate":true,"printDoc":true,"addArchive":true,"removeArchive":true,"scheduleDoc":true,"viewNotifs":true,"publishDoc":true}'::jsonb
-from auth.users u
-where p.id = u.id and lower(u.email) = lower('EMAIL_DO_PRINCIPAL');
-```
+## Contas, dados e permissões
 
-A migração não cria usuários nem senhas padrão. Confirme que exatamente uma linha foi atualizada antes de sair do SQL Editor.
+O acesso utiliza a identidade autenticada pelo provedor configurado no projeto e guarda os papéis no banco da aplicação. A pessoa precisa autenticar-se no portal uma primeira vez antes de o Administrador Principal lhe atribuir um papel. Não existe senha padrão, cadastro por e-mail/senha local nem envio automático de convites. A aplicação valida o papel e as permissões no servidor em cada operação; os botões da interface não são uma barreira de segurança.
 
-4. Publique `supabase/functions/manage-users` com a Supabase CLI. Mantenha a verificação JWT habilitada. A função valida o usuário chamador e exige o papel `principal`; os secrets administrativos permanecem no Supabase. Convites dependem da configuração de SMTP. A criação de convite, alteração de permissões e remoção não podem ser feitas por usuários normais nem por outros administradores.
-5. No Authentication → URL Configuration, inclua URLs de redirecionamento necessárias para domínio Vercel de produção e Preview.
+As migrations criam perfis, categorias, documentos, agendamentos, notificações, histórico e contatos públicos. O Administrador Principal não pode ser removido nem rebaixado. Os usuários normais veem apenas documentos públicos ativos e podem enviar pedidos/documentos à secretaria.
 
-## Desenvolvimento local
+Esta sessão não contém uma ligação nem um export dos dados anteriores; nenhuma tabela ou conta foi copiada. As contas e senhas do sistema anterior não são transferidas automaticamente. Se houver dados a importar, faça um export validado, confirme a correspondência entre identidades e revise as regras de acesso antes de importar.
 
-```bash
-corepack pnpm install
-cp .env.example .env.local
-# preencher VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY com os valores públicos do projeto
-corepack pnpm dev
-```
+O banco usado no desenvolvimento é o mesmo que será usado pela publicação. Antes de inserir dados reais, valide o Administrador Principal e as permissões. Os modelos de documentos podem conter dados de crianças, endereço e informação de saúde; não use dados reais sensíveis sem aprovação do responsável pelo clube e regras de proteção e retenção.
 
-A URL pública e a chave anon/publishable são valores de frontend. A proteção dos dados depende das políticas RLS. A chave `service_role` jamais deve receber prefixo `VITE_` nem ser configurada no navegador.
+## Build e hospedagem
 
-## GitHub e Vercel
-
-Suba o conteúdo do projeto para um repositório GitHub próprio. Importe esse repositório no Vercel. A configuração `vercel.json` usa `pnpm install --frozen-lockfile`, `pnpm build` e publica `dist`. Configure no Vercel, em Environment Variables, `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` para Production e para Preview; depois faça novo deploy. Nunca comite o `.env.local`.
-
-## Uso e limites
-
-A página inicial só mostra o WhatsApp e Facebook depois que o Administrador Principal preencher os contatos nas Configurações. Usuários normais podem ler/baixar somente documentos públicos não arquivados e enviar conteúdo/pedidos. Os dados permanecem no Supabase; backups devem ser feitos pelo painel/rotina do Supabase antes de operar documentos reais.
-
-O HTML recebido incluía credenciais demonstrativas, persistência local e uma política Supabase permissiva. Esses elementos não são reutilizados. Os modelos podem conter campos de endereço, tipo sanguíneo e alergias de menores: evite inserir dados reais sensíveis até o responsável do clube confirmar as regras de acesso, retenção e proteção aplicáveis.
+`pnpm build` cria `dist/`; o `Dockerfile` compila a interface e inicia o servidor, que serve a aplicação e a API na porta fornecida por `PORT`. `/api/health` verifica o serviço e o banco. O domínio padrão da hospedagem pertence à plataforma; use um domínio próprio para não expor o fornecedor no endereço público. A aplicação só deve ser publicada depois de configurar o primeiro administrador e testar os fluxos com contas de cada papel.

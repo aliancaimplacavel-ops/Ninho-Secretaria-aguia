@@ -1,6 +1,5 @@
 import "./styles.css";
-import { isConfigured, requireSupabase } from "./lib/supabase.js";
-import { signIn, getCurrentProfile, signOut, can } from "./auth.js";
+import { startLogin, getCurrentProfile, signOut, can } from "./auth.js";
 import { list, save, remove, markRead, callAdminFunction } from "./data.js";
 
 const app = document.querySelector("#app");
@@ -61,46 +60,25 @@ const fail = (error) => {
   console.error(error);
   toast(error?.message || "Não foi possível concluir a operação.");
 };
-const db = () => requireSupabase();
 
 async function loadSettings() {
-  if (!isConfigured) return;
   try {
-    const { data, error } = await db()
-      .from("settings")
-      .select("whatsapp,facebook")
-      .eq("id", 1)
-      .maybeSingle();
-    if (!error && data) settings = data;
+    const response = await fetch("/api/settings", {
+      credentials: "same-origin",
+    });
+    if (response.ok) settings = await response.json();
   } catch (e) {
     console.warn(e);
   }
 }
 function renderLanding(error = "") {
   const facebookUrl = safeHttpsUrl(settings.facebook);
-  app.innerHTML = `<main class="landing"><section class="landing-content"><div class="crest"><img src="/images/clube-aguia-logo.jpg" alt="Logomarca do Clube de Desbravadores Águia"></div><div class="eyebrow">Clube de Desbravadores • Luanda</div><h1>Ninho: <span style="color:#56dfaa">Secretaria Águia</span></h1><p>Missão Sul de Luanda e Cabinda · Região de Samba e Maianga · Igreja Morro Bento</p><div class="actions"><button class="btn primary" data-action="show-login">Entrar na secretaria</button>${settings.whatsapp ? `<a class="btn" target="_blank" rel="noopener noreferrer" href="https://wa.me/${esc(settings.whatsapp.replace(/\D/g, ""))}?text=${encodeURIComponent("Olá Secretaria do Clube de Desbravadores Águia! Gostaria de fazer uma solicitação.")}">Solicitar pelo WhatsApp</a>` : ""}</div>${facebookUrl ? `<p><a class="btn ghost small" target="_blank" rel="noopener noreferrer" href="${esc(facebookUrl)}">Facebook do Clube</a></p>` : ""}${!settings.whatsapp ? '<p class="muted">O contato da secretaria será exibido depois de configurado pelo Administrador Principal.</p>' : ""}${!isConfigured ? '<div class="panel login-card"><p>Para ativar o portal, configure primeiro o Supabase conforme o README.</p></div>' : ""}<div id="login-slot"></div>${error ? `<p class="error">${esc(error)}</p>` : ""}</section></main>`;
+  app.innerHTML = `<main class="landing"><section class="landing-content"><div class="crest"><img src="/images/clube-aguia-logo.jpg" alt="Logomarca do Clube de Desbravadores Águia"></div><div class="eyebrow">Clube de Desbravadores • Luanda</div><h1>Ninho: <span style="color:#56dfaa">Secretaria Águia</span></h1><p>Missão Sul de Luanda e Cabinda · Região de Samba e Maianga · Igreja Morro Bento</p><div class="actions"><button class="btn primary" data-action="show-login">Entrar na secretaria</button>${settings.whatsapp ? `<a class="btn" target="_blank" rel="noopener noreferrer" href="https://wa.me/${esc(settings.whatsapp.replace(/\D/g, ""))}?text=${encodeURIComponent("Olá Secretaria do Clube de Desbravadores Águia! Gostaria de fazer uma solicitação.")}">Solicitar pelo WhatsApp</a>` : ""}</div>${facebookUrl ? `<p><a class="btn ghost small" target="_blank" rel="noopener noreferrer" href="${esc(facebookUrl)}">Facebook do Clube</a></p>` : ""}${!settings.whatsapp ? '<p class="muted">O contato da secretaria será exibido depois de configurado pelo Administrador Principal.</p>' : ""}<div id="login-slot"></div>${error ? `<p class="error">${esc(error)}</p>` : ""}</section></main>`;
 }
 function showLogin() {
   const slot = document.querySelector("#login-slot");
   if (!slot) return;
-  slot.innerHTML = `<section class="panel login-card"><h2>Acesso à secretaria</h2><form id="login-form" class="form"><div class="field"><label for="email">E-mail</label><input id="email" name="email" type="email" autocomplete="username" required></div><div class="field"><label for="password">Senha</label><input id="password" name="password" type="password" autocomplete="current-password" required></div><button class="btn primary" type="submit">Entrar</button></form><p id="login-error" class="error hidden"></p></section>`;
-  document
-    .querySelector("#login-form")
-    .addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const f = new FormData(e.currentTarget);
-      try {
-        session = await signIn(
-          String(f.get("email")),
-          String(f.get("password")),
-        );
-        await openDashboard();
-      } catch (err) {
-        const box = document.querySelector("#login-error");
-        box.textContent = err.message;
-        box.classList.remove("hidden");
-      }
-    });
+  slot.innerHTML = `<section class="panel login-card"><h2>Acesso à secretaria</h2><p>Use a sua conta autorizada para continuar.</p><button class="btn primary" type="button" data-action="start-login">Entrar</button></section>`;
 }
 async function loadData() {
   const [categories, documents] = await Promise.all([
@@ -249,7 +227,7 @@ function renderTab() {
       pageHead(
         "Contas e permissões",
         "Apenas o Administrador Principal gere contas e papéis.",
-        '<button class="btn primary" data-action="add-user">Convidar usuário</button>',
+        '<button class="btn primary" data-action="add-user">Adicionar usuário</button>',
       ) +
       `<div class="grid">${(cache.profiles || []).map((u) => `<article class="panel"><span class="badge">${esc(u.role)}</span><h3>${esc(u.full_name)}</h3><div class="meta">${esc(u.email || "E-mail via Auth")}</div>${u.role !== "principal" ? `<div class="row"><button class="btn small" data-action="permissions" data-id="${esc(u.id)}">Editar permissões</button><button class="btn small danger" data-action="remove-user" data-id="${esc(u.id)}">Remover</button></div>` : '<p class="muted">Conta protegida: não pode ser removida.</p>'}</article>`).join("") || '<p class="empty">Sem contas carregadas.</p>'}</div>`;
     return;
@@ -348,15 +326,14 @@ async function saveSettings(e) {
   const facebook = String(f.get("facebook")).trim();
   if (facebook && !safeHttpsUrl(facebook))
     throw new Error("O Facebook deve usar um endereço HTTPS válido.");
-  const { error } = await db()
-    .from("settings")
-    .upsert({
-      id: 1,
+  await save(
+    "settings",
+    {
       whatsapp: String(f.get("whatsapp")).replace(/\D/g, ""),
       facebook,
-      updated_at: new Date().toISOString(),
-    });
-  if (error) throw error;
+    },
+    1,
+  );
   await loadSettings();
   toast("Contatos atualizados.");
 }
@@ -368,14 +345,7 @@ async function sendUserAction(type) {
   );
   if (!title) return;
   const content = prompt("Escreva uma descrição ou o conteúdo:") || "";
-  const { error } = await db().from("notifications").insert({
-    type,
-    title,
-    content,
-    sender_id: session.profile.id,
-    sender_name: session.profile.full_name,
-  });
-  if (error) throw error;
+  await save("notifications", { type, title, content });
   toast("Enviado à secretaria.");
 }
 async function act(action, id) {
@@ -385,6 +355,9 @@ async function act(action, id) {
   switch (action) {
     case "show-login":
       showLogin();
+      break;
+    case "start-login":
+      await startLogin();
       break;
     case "menu":
       document.querySelector("#sidebar").classList.toggle("open");
@@ -401,10 +374,7 @@ async function act(action, id) {
     case "add-category": {
       const name = prompt("Nome da categoria:");
       if (name?.trim()) {
-        const { error } = await db()
-          .from("categories")
-          .insert({ name: name.trim(), created_by: session.profile.id });
-        if (error) throw error;
+        await save("categories", { name: name.trim() });
         await refresh();
       }
       break;
@@ -456,30 +426,14 @@ async function act(action, id) {
       break;
     case "publish":
       if (doc) {
-        const { error } = await db()
-          .from("documents")
-          .update({
-            is_public: !doc.is_public,
-            updated_at: new Date().toISOString(),
-            updated_by: session.profile.id,
-          })
-          .eq("id", id);
-        if (error) throw error;
+        await save("documents", { is_public: !doc.is_public }, id);
         await refresh();
       }
       break;
     case "archive":
     case "restore":
       if (doc) {
-        const { error } = await db()
-          .from("documents")
-          .update({
-            is_archived: action === "archive",
-            updated_at: new Date().toISOString(),
-            updated_by: session.profile.id,
-          })
-          .eq("id", id);
-        if (error) throw error;
+        await save("documents", { is_archived: action === "archive" }, id);
         await refresh();
       }
       break;
@@ -546,11 +500,7 @@ async function act(action, id) {
     }
     case "complete-schedule":
       if (schedule) {
-        const { error } = await db()
-          .from("schedules")
-          .update({ status: "Concluído" })
-          .eq("id", id);
-        if (error) throw error;
+        await save("schedules", { status: "Concluído" }, id);
         await refresh();
       }
       break;
@@ -558,24 +508,11 @@ async function act(action, id) {
       await markRead(id);
       await refresh();
       break;
-    case "add-user": {
-      const email = prompt("E-mail do novo usuário:");
-      if (!email) return;
-      const full_name = prompt("Nome completo:") || email;
-      const role = prompt("Papel: admin ou normal", "normal");
-      if (!["admin", "normal"].includes(role))
-        throw new Error("Papel inválido.");
-      await callAdminFunction({
-        action: "invite",
-        email,
-        full_name,
-        role,
-        permissions: {},
-      });
-      await refresh();
-      toast("Convite enviado.");
+    case "add-user":
+      toast(
+        "Peça à pessoa para acessar o portal uma primeira vez; depois poderá receber papel e permissões.",
+      );
       break;
-    }
     case "remove-user":
       if (
         profile &&
@@ -602,9 +539,13 @@ async function act(action, id) {
             .filter((x) => permKeys.includes(x))
             .map((x) => [x, true]),
         );
+        const role = prompt("Papel desta conta: admin ou normal", profile.role);
+        if (!["admin", "normal"].includes(role))
+          throw new Error("Papel inválido.");
         await callAdminFunction({
           action: "permissions",
           user_id: id,
+          role,
           permissions,
         });
         await refresh();
@@ -633,23 +574,21 @@ app.addEventListener("click", () => {});
 
 async function boot() {
   await loadSettings();
-  if (!isConfigured) {
-    renderLanding();
-    return;
-  }
   try {
     session = await getCurrentProfile();
     if (session) await openDashboard();
-    else renderLanding();
+    else
+      renderLanding(
+        new URLSearchParams(location.search).get("login") === "failed"
+          ? "Não foi possível concluir o acesso. Tente novamente."
+          : "",
+      );
   } catch (error) {
     console.error(error);
-    renderLanding("Não foi possível validar a sessão. Tente entrar novamente.");
+    renderLanding(
+      error.message ||
+        "Não foi possível validar a sessão. Tente entrar novamente.",
+    );
   }
-  db().auth.onAuthStateChange((_event, newSession) => {
-    if (!newSession && session) {
-      session = null;
-      renderLanding();
-    }
-  });
 }
 boot();

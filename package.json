@@ -5,17 +5,20 @@
   "type": "module",
   "packageManager": "pnpm@10.18.0",
   "scripts": {
-    "dev": "vite --host 0.0.0.0 --port 3000",
+    "dev": "node server/dev.js",
+    "start": "node server/index.js",
     "build": "vite build",
-    "preview": "vite preview --host 0.0.0.0 --port 3000",
-    "format": "prettier --write \"src/**/*.{js,css}\" index.html vite.config.js package.json vercel.json supabase/functions/manage-users/index.ts",
-    "check": "prettier --check \"src/**/*.{js,css}\" index.html vite.config.js package.json vercel.json supabase/functions/manage-users/index.ts"
-  },
-  "dependencies": {
-    "@supabase/supabase-js": "^2.57.0"
+    "preview": "node server/index.js",
+    "db:migrate": "node server/migrate.js",
+    "format": "prettier --write \"src/**/*.{js,css}\" \"server/**/*.js\" index.html vite.config.js package.json",
+    "check": "prettier --check \"src/**/*.{js,css}\" \"server/**/*.js\" index.html vite.config.js package.json"
   },
   "devDependencies": {
     "prettier": "^3.10.1",
     "vite": "^6.4.1"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "mysql2": "^3.26.0"
   }
 }
